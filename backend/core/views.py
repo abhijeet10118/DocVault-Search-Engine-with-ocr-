@@ -1,25 +1,16 @@
 from django.contrib.auth import authenticate
+from django.conf import settings
 from django.http import FileResponse, Http404
-from elasticsearch import Elasticsearch
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 import os
 
+from .es_client import es
 from .extract_text import extract_text, IMAGE_EXTENSIONS
 from .models import Document, AccessRequest
 from .serializers import RegisterSerializer
-
-es = Elasticsearch(
-    "https://127.0.0.1:9200",
-    basic_auth=("elastic", "eoTny-muxm_VZR1BCOO*"),
-    verify_certs=False,
-    ssl_show_warn=False,
-    request_timeout=30,
-    retry_on_timeout=True,
-    max_retries=3,
-)
 
 
 def _is_image(filename: str) -> bool:
@@ -78,7 +69,7 @@ def upload_document(request):
 
     try:
         es.index(
-            index="documents",
+            index=settings.ES_INDEX,
             id=str(doc.id),
             document={
                 "filename": doc.title,
@@ -129,7 +120,7 @@ def delete_document(request, doc_id):
         print(f"File removal warning: {e}")
 
     try:
-        es.delete(index="documents", id=doc_id, ignore=[404])
+        es.delete(index=settings.ES_INDEX, id=doc_id, ignore=[404])
     except Exception as e:
         print(f"ES delete warning: {e}")
 
@@ -150,7 +141,7 @@ def search(request):
 
     try:
         res = es.search(
-            index="documents",
+            index=settings.ES_INDEX,
             query={"match": {"content": query}},
             size=50,
         )

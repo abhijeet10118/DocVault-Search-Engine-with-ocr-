@@ -1,14 +1,19 @@
-
 from elasticsearch import Elasticsearch
 import os
 from extract_text import extract_text
 
-es = Elasticsearch(
-    "https://localhost:9200",
-    basic_auth=("elastic", "eoTny-muxm_VZR1BCOO*"),
-    verify_certs=False,
-    ssl_show_warn=False
-)
+ES_HOST = os.getenv("ES_HOST", "https://localhost:9200")
+ES_USERNAME = os.getenv("ES_USERNAME", "elastic")
+ES_PASSWORD = os.getenv("ES_PASSWORD", "")
+
+kwargs = {
+    "verify_certs": False,
+    "ssl_show_warn": False,
+}
+if ES_USERNAME and ES_PASSWORD:
+    kwargs["basic_auth"] = (ES_USERNAME, ES_PASSWORD)
+
+es = Elasticsearch(ES_HOST, **kwargs)
 es.indices.delete(index="documents", ignore=[400, 404])
 print("✅ Index deleted")
 

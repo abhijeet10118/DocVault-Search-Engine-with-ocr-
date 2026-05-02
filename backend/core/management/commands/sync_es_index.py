@@ -10,17 +10,10 @@ Usage:
     python manage.py sync_es_index --wipe   # deletes the ENTIRE index (nuclear option)
 """
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
-from elasticsearch import Elasticsearch
-from core.models import Document          # adjust 'core' to your app name if different
-
-es = Elasticsearch(
-    "https://localhost:9200",
-    basic_auth=("elastic", "eoTny-muxm_VZR1BCOO*"),
-    verify_certs=False
-)
-
-INDEX = "documents"
+from core.es_client import es
+from core.models import Document
 
 
 class Command(BaseCommand):
@@ -42,7 +35,7 @@ class Command(BaseCommand):
     def _wipe_and_rebuild(self):
         self.stdout.write(self.style.WARNING("Deleting entire ES index…"))
         try:
-            es.indices.delete(index=INDEX, ignore=[400, 404])
+            es.indices.delete(index=settings.ES_INDEX, ignore=[400, 404])
             self.stdout.write(self.style.SUCCESS("Index deleted."))
         except Exception as e:
             self.stdout.write(self.style.ERROR(f"Could not delete index: {e}"))
@@ -63,7 +56,7 @@ class Command(BaseCommand):
                 if not content.strip():
                     skipped += 1
                     continue
-                es.index(index=INDEX, id=doc.id, document={
+                es.index(index=settings.ES_INDEX, id=doc.id, document={
                     "filename": doc.title,
                     "content": content,
                     "branch": doc.branch,
@@ -81,7 +74,10 @@ class Command(BaseCommand):
     def _remove_stale(self, apply: bool):
         # Fetch all doc IDs currently in ES
         try:
-            res = es.search(index=INDEX, body={"query": {"match_all": {}}, "size": 10000, "_source": False})
+            res = es.search(
+                index=settings.ES_INDEX,
+                body={"query": {"match_all": {}}, "size": 10000, "_source": False},
+            )
         except Exception as e:
             self.stdout.write(self.style.ERROR(f"ES search failed: {e}"))
             return
@@ -104,7 +100,7 @@ class Command(BaseCommand):
         deleted = 0
         for es_id in stale:
             try:
-                es.delete(index=INDEX, id=es_id)
+                es.delete(index=settings.ES_INDEX, id=es_id)
                 deleted += 1
             except Exception as e:
                 self.stdout.write(self.style.ERROR(f"  Could not delete ES id={es_id}: {e}"))
